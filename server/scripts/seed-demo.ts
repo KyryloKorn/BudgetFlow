@@ -39,7 +39,7 @@ async function ensureLogins({ supabase }: AppContext): Promise<Map<string, strin
   return ids;
 }
 
-async function ensureBucket({ supabase }: AppContext) {
+export async function ensureBucket({ supabase }: AppContext) {
   const { error } = await supabase.storage.createBucket(receiptBucket, {
     public: false,
     fileSizeLimit: maxReceiptBytes,

@@ -1,0 +1,6 @@
+.git
+.drafts
+.env
+**/node_modules
+**/dist
+server/src/generated

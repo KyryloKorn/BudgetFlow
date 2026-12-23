@@ -134,6 +134,7 @@ export function Budgets() {
           <>
             <span className="block font-medium">{budget.departmentName}</span>
             <span className="block text-muted">{budget.categoryName ?? "All categories"}</span>
+            <span className="block text-muted md:hidden">{periodName(budget.month)}</span>
           </>
         ),
       },

@@ -22,6 +22,11 @@
     "test": "npm test -w server",
     "test:api": "npm run test:api -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "postinstall": "npm run generate -w server"
+    "postinstall": "npm run generate -w server",
+    "migrate": "npm run migrate -w server --",
+    "seed": "npm run seed -w server --",
+    "create-admin": "npm run create-admin -w server --",
+    "demo": "npm run demo -w server --",
+    "dev:web": "npm run dev -w web"
   }
 }

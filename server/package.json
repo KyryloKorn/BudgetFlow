@@ -14,7 +14,8 @@
     "test:api": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc",
     "seed": "node --env-file=../.env scripts/seed.ts",
-    "demo": "node scripts/local-demo.ts"
+    "demo": "node scripts/local-demo.ts",
+    "create-admin": "node --env-file=../.env scripts/create-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

@@ -39,7 +39,7 @@ interface Props<T> {
 
 const cellStyle = <T,>(column: Column<T> | undefined) =>
   [
-    "px-4 py-3",
+    "px-3 py-3 sm:px-4",
     column?.align === "right" ? "text-right tabular-nums" : "text-left",
     column?.hideOnPhone ? "hidden md:table-cell" : "",
   ].join(" ");
