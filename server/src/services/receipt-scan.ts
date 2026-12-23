@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
 import type { Config } from "../config.ts";
 import type { ReceiptMime } from "../domain/file-type.ts";
@@ -52,6 +53,22 @@ const instructions = `You read receipts and invoices for an expense app. Use onl
 - category: the best match from the list in the message, copied exactly, or null.
 - description: what was bought, in English, at most 10 words.`;
 
+/**
+ * Google sometimes answers "overloaded" and suggests waiting 30 seconds, or does
+ * not answer at all. Someone is looking at the form, so try again after a second
+ * and then give up. Refused requests are not repeated.
+ */
+async function retryOnce<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    const { status } = error as { status?: unknown };
+    if (typeof status === "number" && status < 500) throw error;
+    await setTimeout(1000);
+    return request();
+  }
+}
+
 async function askGemini(
   apiKey: string,
   data: Buffer,
@@ -60,26 +77,28 @@ async function askGemini(
 ): Promise<ReceiptText> {
   const ai = new GoogleGenAI({ apiKey });
   try {
-    const interaction = await ai.interactions.create(
-      {
-        model: "gemini-helium",
-        system_instruction: instructions,
-        input: [
-          {
-            type: mimeType === "application/pdf" ? "document" : "image",
-            mime_type: mimeType,
-            data: data.toString("base64"),
-          },
-          {
-            type: "text",
-            text: `Categories: ${JSON.stringify(categories.map(({ name }) => name))}`,
-          },
-        ],
-        response_format: { type: "text", mime_type: "application/json", schema: receiptJsonSchema },
-        generation_config: { thinking_level: "low", max_output_tokens: 4000 },
-        store: false,
-      },
-      { timeout: 40_000, maxRetries: 1 },
+    const interaction = await retryOnce(() =>
+      ai.interactions.create(
+        {
+          model: "gemini-helium",
+          system_instruction: instructions,
+          input: [
+            {
+              type: mimeType === "application/pdf" ? "document" : "image",
+              mime_type: mimeType,
+              data: data.toString("base64"),
+            },
+            {
+              type: "text",
+              text: `Categories: ${JSON.stringify(categories.map(({ name }) => name))}`,
+            },
+          ],
+          response_format: { type: "text", mime_type: "application/json", schema: receiptJsonSchema },
+          generation_config: { thinking_level: "low", max_output_tokens: 4000 },
+          store: false,
+        },
+        { timeout: 15_000, maxRetries: 0 },
+      ),
     );
     if (interaction.status !== "completed" || !interaction.output_text) {
       throw new Error(`No usable answer: ${interaction.status}`);

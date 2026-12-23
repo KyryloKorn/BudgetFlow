@@ -9,6 +9,7 @@ let app: TestApp;
 let demo: TestApp;
 let gemini: Server;
 let requests: any[] = [];
+let overloadedTimes = 0;
 let answer: { httpStatus: number; status: string; content: object };
 
 const receipt = {
@@ -25,6 +26,11 @@ before(async () => {
   const fake = express();
   fake.post("/*path", express.json({ limit: "20mb" }), (req, res) => {
     requests.push({ path: req.path, key: req.headers["x-goog-api-key"], ...req.body });
+    if (overloadedTimes > 0) {
+      overloadedTimes -= 1;
+      res.status(503).set("Retry-After", "30").json({ error: { code: 503, message: "x" } });
+      return;
+    }
     if (answer.httpStatus !== 200) {
       res.status(answer.httpStatus).json({ error: { code: answer.httpStatus, message: "x" } });
       return;
@@ -41,7 +47,7 @@ before(async () => {
   gemini = fake.listen(0);
   await new Promise((resolve) => gemini.once("listening", resolve));
   process.env["GOOGLE_GEMINI_BASE_URL"] = `http://localhost:${(gemini.address() as AddressInfo).port}`;
-  app = await startTestApp({ GEMINI_API_KEY: "test-key", AI_DAILY_LIMIT: "10" });
+  app = await startTestApp({ GEMINI_API_KEY: "test-key", AI_DAILY_LIMIT: "12" });
   demo = await startTestApp({ DEMO_MODE: "true" });
 });
 after(async () => {
@@ -109,6 +115,18 @@ test("refusals, broken answers and outages give a clear message", async () => {
   const failed = await app.manager.post("/receipt-scan", upload());
   assert.equal(failed.status, 502);
   assert.match(failed.body.error, /fill in the fields yourself/);
+});
+
+test("an overloaded service is tried once more without a long wait", async () => {
+  overloadedTimes = 1;
+  const start = Date.now();
+  assert.equal((await app.manager.post("/receipt-scan", upload())).status, 200);
+  assert.equal(requests.length, 2);
+  assert.ok(Date.now() - start < 5000);
+
+  overloadedTimes = 2;
+  assert.equal((await app.manager.post("/receipt-scan", upload())).status, 502);
+  assert.equal(requests.length, 4);
 });
 
 test("wrong files and wrong people never reach the paid service", async () => {
