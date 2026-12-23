@@ -9,7 +9,7 @@ export async function logActivity(
   actor: Actor,
   action: string,
   entityType: EntityType,
-  entityId: string,
+  entityId: string | null,
   details: Prisma.InputJsonObject = {},
 ): Promise<void> {
   await db.activityLog.create({

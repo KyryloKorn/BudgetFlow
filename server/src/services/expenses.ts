@@ -5,7 +5,7 @@ import { toCents, toDate, toDateText } from "./amounts.ts";
 
 export const dateText = z.iso.date("Enter a valid date");
 
-const latestDate = () => toDateText(new Date(Date.now() + 24 * 60 * 60 * 1000));
+export const latestDate = () => toDateText(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
 export const expenseSchema = z.object({
   categoryId: z.uuid("Choose a category"),

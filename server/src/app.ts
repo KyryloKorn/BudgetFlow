@@ -7,6 +7,7 @@ import { handleErrors, notFound } from "./http.ts";
 import { budgetRoutes } from "./routes/budgets.ts";
 import { companyRoutes } from "./routes/company.ts";
 import { expenseRoutes } from "./routes/expenses.ts";
+import { importRoutes } from "./routes/import.ts";
 import { sessionRoutes } from "./routes/session.ts";
 
 const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
@@ -24,7 +25,7 @@ export function createApp(context: AppContext): Express {
   });
 
   const api = Router();
-  api.use(express.json({ limit: "1mb" }));
+  api.use(express.json({ limit: "2mb" }));
   api.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
@@ -37,6 +38,7 @@ export function createApp(context: AppContext): Express {
   api.use(companyRoutes(context));
   api.use(expenseRoutes(context));
   api.use(budgetRoutes(context));
+  api.use(importRoutes(context));
   api.use(() => {
     throw notFound("Page");
   });

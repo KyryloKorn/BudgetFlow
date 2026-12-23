@@ -9,6 +9,7 @@ import { useMe } from "../lib/session.tsx";
 import type { Expense, ExpensePage, ListItem } from "../lib/types.ts";
 import { ExpenseDetails } from "./ExpenseDetails.tsx";
 import { ExpenseForm } from "./ExpenseForm.tsx";
+import { ImportExpenses } from "./ImportExpenses.tsx";
 
 const filterNames = ["search", "status", "departmentId", "categoryId", "from", "to"] as const;
 type FilterName = (typeof filterNames)[number];
@@ -19,6 +20,7 @@ export function Expenses() {
   const departments = useApi<ListItem[]>("/departments");
   const categories = useApi<ListItem[]>("/categories");
   const [form, setForm] = useState<Expense | "new" | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
   const [search, setSearch] = useState(params.get("search") ?? "");
 
   const openId = params.get("open");
@@ -111,7 +113,12 @@ export function Expenses() {
   return (
     <>
       <PageHeader title="Expenses">
-        {me.role === "manager" && <Button icon="plus" onClick={() => setForm("new")}>New expense</Button>}
+        {me.role === "manager" && (
+          <>
+            <Button look="secondary" icon="upload" onClick={() => setIsImporting(true)}>Import</Button>
+            <Button icon="plus" onClick={() => setForm("new")}>New expense</Button>
+          </>
+        )}
       </PageHeader>
       <div className="mb-4 grid grid-cols-2 items-end gap-3 md:grid-cols-3 xl:grid-cols-6">
         <label className="text-sm">
@@ -178,6 +185,15 @@ export function Expenses() {
       </div>
       {openId && !form && (
         <ExpenseDetails key={openId} id={openId} onClose={() => change({ open: null }, true)} onChanged={reload} onEdit={setForm} />
+      )}
+      {isImporting && (
+        <ImportExpenses
+          onClose={() => setIsImporting(false)}
+          onImported={() => {
+            setIsImporting(false);
+            reload();
+          }}
+        />
       )}
       {form && categories.data && (
         <ExpenseForm
