@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.ts";
 import { actorOf, HttpError, parse } from "../http.ts";
 import { requireUser } from "../auth.ts";
+import { scanMode } from "../services/receipt-scan.ts";
 
 export const demoEmails = {
   admin: "admin@budgetflow.demo",
@@ -19,6 +20,7 @@ export function sessionRoutes(context: AppContext): Router {
       supabaseUrl: config.SUPABASE_URL,
       supabaseKey: config.SUPABASE_PUBLISHABLE_KEY,
       demoMode: config.DEMO_MODE,
+      receiptScan: scanMode(config),
     });
   });
 

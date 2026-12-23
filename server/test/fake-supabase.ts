@@ -21,6 +21,7 @@ export async function startFakeSupabase(port = 0) {
   const files = new Map<string, { type: string; data: Buffer }>();
   const oneTimeTokens = new Map<string, string>();
   const refreshTokens = new Map<string, string>();
+  const kid = randomUUID();
   const keys = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
     "verify",
@@ -30,7 +31,7 @@ export async function startFakeSupabase(port = 0) {
   async function issueToken(userId: string, lifetimeSeconds = 3600): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     const content = [
-      { alg: "ES256", kid: "test", typ: "JWT" },
+      { alg: "ES256", kid, typ: "JWT" },
       { sub: userId, role: "authenticated", iat: now, exp: now + lifetimeSeconds },
     ]
       .map((part) => base64url(JSON.stringify(part)))
@@ -87,7 +88,7 @@ export async function startFakeSupabase(port = 0) {
 
   app.use("/auth/v1", express.json());
   app.get("/auth/v1/.well-known/jwks.json", (_req, res) => {
-    res.json({ keys: [{ ...publicKey, kid: "test", alg: "ES256", use: "sig" }] });
+    res.json({ keys: [{ ...publicKey, kid, alg: "ES256", use: "sig" }] });
   });
   app.post("/auth/v1/token", async (req, res) => {
     const user =

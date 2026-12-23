@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button, Dialog, ErrorNote, Field, useNotify } from "../components/ui.tsx";
 import { api, messageOf } from "../lib/api.ts";
+import { shrinkImage } from "../lib/image.ts";
+import { useSession } from "../lib/session.tsx";
 import { centsToInput, inputToCents, todayText } from "../lib/format.ts";
 import type { Expense, ListItem } from "../lib/types.ts";
 
@@ -19,6 +21,16 @@ interface Values {
   description: string;
 }
 
+interface ScanResult {
+  isSample: boolean;
+  vendor: string | null;
+  amountCents: number | null;
+  expenseDate: string | null;
+  categoryId: string | null;
+  description: string | null;
+  warnings: string[];
+}
+
 const receiptTypes = "image/jpeg,image/png,image/webp,application/pdf";
 
 export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
@@ -31,15 +43,43 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
     description: expense?.description ?? "",
   });
   const [file, setFile] = useState<File | null>(null);
+  const { receiptScan } = useSession();
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string>();
-  const [busy, setBusy] = useState<"save" | "send" | null>(null);
+  const [busy, setBusy] = useState<"save" | "send" | "scan" | null>(null);
 
   const bind = (name: keyof Values) => ({
     value: values[name],
     onChange: (event: { target: { value: string } }) =>
       setValues((previous) => ({ ...previous, [name]: event.target.value })),
   });
+
+  async function readReceipt() {
+    if (!file) return;
+    setBusy("scan");
+    setError(null);
+    setScanNote(null);
+    try {
+      const form = new FormData();
+      form.set("file", await shrinkImage(file), file.name);
+      const found = await api.post<ScanResult>("/receipt-scan", form);
+      setValues((previous) => ({
+        vendor: found.vendor ?? previous.vendor,
+        amount: found.amountCents ? centsToInput(found.amountCents) : previous.amount,
+        expenseDate: found.expenseDate ?? previous.expenseDate,
+        categoryId: found.categoryId ?? previous.categoryId,
+        description: found.description ?? previous.description,
+      }));
+      const intro = found.isSample
+        ? "Sample values: this demo runs without an AI key, so your file was not read."
+        : "Filled in from the receipt. Please check it.";
+      setScanNote([intro, ...found.warnings].join(" "));
+    } catch (problem) {
+      setError(messageOf(problem));
+    }
+    setBusy(null);
+  }
 
   /**
    * Saves the expense, then adds the receipt, then sends it for approval. If a
@@ -99,11 +139,24 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
               {...field}
               type="file"
               accept={receiptTypes}
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setScanNote(null);
+              }}
               className="input file:mr-3 file:rounded file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:font-semibold file:text-brand"
             />
           )}
         </Field>
+        {file && receiptScan !== "off" && (
+          <div>
+            <Button look="secondary" icon="scan" isBusy={busy === "scan"} disabled={busy !== null} onClick={() => void readReceipt()}>
+              {busy === "scan" ? "Reading the receipt…" : "Fill in from the receipt"}
+            </Button>
+            <p role="status" className="mt-1 text-sm text-muted">
+              {scanNote ?? (receiptScan === "on" ? "The file is sent to Claude, an AI service, to read it." : "")}
+            </p>
+          </div>
+        )}
         <Field label="Vendor">
           {(field) => <input {...field} {...bind("vendor")} required maxLength={200} className="input" />}
         </Field>

@@ -7,11 +7,15 @@ interface PublicConfig {
   supabaseUrl: string;
   supabaseKey: string;
   demoMode: boolean;
+  receiptScan: ScanMode;
 }
+
+type ScanMode = "on" | "demo" | "off";
 
 interface Session {
   me: Me | null;
   demoMode: boolean;
+  receiptScan: ScanMode;
   signIn: (email: string, password: string) => Promise<void>;
   signInAsDemo: (role: Role) => Promise<void>;
   signOut: () => Promise<void>;
@@ -40,6 +44,7 @@ interface Props {
 export function SessionProvider({ children, loading, failed }: Props) {
   const [client, setClient] = useState<SupabaseClient | null>(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [receiptScan, setReceiptScan] = useState<ScanMode>("off");
   const [me, setMe] = useState<Me | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +58,7 @@ export function SessionProvider({ children, loading, failed }: Props) {
       setAuthClient(auth);
       setClient(auth);
       setDemoMode(config.demoMode);
+      setReceiptScan(config.receiptScan);
       const { data } = await auth.auth.getSession();
       if (data.session) {
         try {
@@ -94,6 +100,7 @@ export function SessionProvider({ children, loading, failed }: Props) {
     () => ({
       me,
       demoMode,
+      receiptScan,
       signIn: async (email, password) => {
         const result = await client!.auth.signInWithPassword({ email, password });
         if (result.error) {
@@ -116,7 +123,7 @@ export function SessionProvider({ children, loading, failed }: Props) {
         setMe(null);
       },
     }),
-    [client, demoMode, loadProfile, me],
+    [client, demoMode, loadProfile, me, receiptScan],
   );
 
   if (error) return failed(error);
