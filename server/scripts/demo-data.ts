@@ -57,6 +57,7 @@ const RECENT_WINDOW_DAYS = 21;
 const OLDER_REJECTION_RATE = 0.08;
 const BUDGET_STEP_CENTS = 10_000;
 const MONTHLY_BUDGET_RATIO = 0.7;
+const MIN_MONTHLY_BUDGET_CENTS = 300_000;
 
 const DEPARTMENTS: string[] = ["Engineering", "Marketing", "Sales", "Operations"];
 
@@ -285,7 +286,8 @@ function buildBudgets(today: string, expenses: DemoExpense[]): DemoBudget[] {
 
 function makeBudget(expenses: DemoExpense[], scope: BudgetScope, ratio: number): DemoBudget {
   const spent = approvedSpendInScope(expenses, scope);
-  return { ...scope, amountCents: budgetAmount(spent, ratio) };
+  const minimum = scope.month === null ? BUDGET_STEP_CENTS : MIN_MONTHLY_BUDGET_CENTS;
+  return { ...scope, amountCents: Math.max(minimum, budgetAmount(spent, ratio)) };
 }
 
 function approvedSpendInScope(expenses: DemoExpense[], scope: BudgetScope): number {
@@ -304,6 +306,5 @@ function isInScope(expense: DemoExpense, scope: BudgetScope): boolean {
 }
 
 function budgetAmount(spentCents: number, ratio: number): number {
-  const rounded = Math.round(spentCents / ratio / BUDGET_STEP_CENTS) * BUDGET_STEP_CENTS;
-  return Math.max(BUDGET_STEP_CENTS, rounded);
+  return Math.round(spentCents / ratio / BUDGET_STEP_CENTS) * BUDGET_STEP_CENTS;
 }

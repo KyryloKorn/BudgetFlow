@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-page: #f4f6f6;
+  --color-surface: #ffffff;
+  --color-line: #dbe1e2;
+  --color-ink: #16262b;
+  --color-muted: #586a70;
+  --color-brand: #0f4c5c;
+  --color-brand-strong: #0a3843;
+  --color-brand-soft: #e3eef0;
+  --color-mark: #1d7f95;
+  --color-good: #17713a;
+  --color-good-soft: #e2f3e7;
+  --color-warn: #8a5300;
+  --color-warn-soft: #fdf0d3;
+  --color-bad: #b3261e;
+  --color-bad-soft: #fce8e6;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-page text-ink;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-mark);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(10 30 36 / 45%);
+  }
+}
+
+@layer components {
+  .input {
+    @apply block w-full rounded-md border border-[#a9b6b9] bg-surface px-3 py-2 text-sm;
+  }
+  .input:disabled {
+    @apply bg-page text-muted;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-bad;
+  }
+  .card {
+    @apply rounded-lg border border-line bg-surface;
+  }
+}
