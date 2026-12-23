@@ -7,9 +7,9 @@ import { startTestApp, type TestApp } from "./test-app.ts";
 
 let app: TestApp;
 let demo: TestApp;
-let claude: Server;
+let gemini: Server;
 let requests: any[] = [];
-let answer: { status: number; stopReason: string; content: object };
+let answer: { httpStatus: number; status: string; content: object };
 
 const receipt = {
   isReceipt: true,
@@ -23,40 +23,35 @@ const receipt = {
 
 before(async () => {
   const fake = express();
-  fake.post("/v1/messages", express.json({ limit: "20mb" }), (req, res) => {
-    requests.push(req.body);
-    if (answer.status !== 200) {
-      res.status(answer.status).json({ type: "error", error: { type: "api_error", message: "x" } });
+  fake.post("/*path", express.json({ limit: "20mb" }), (req, res) => {
+    requests.push({ path: req.path, key: req.headers["x-goog-api-key"], ...req.body });
+    if (answer.httpStatus !== 200) {
+      res.status(answer.httpStatus).json({ error: { code: answer.httpStatus, message: "x" } });
       return;
     }
     res.json({
-      id: "msg_1",
-      type: "message",
-      role: "assistant",
+      id: "test",
       model: req.body.model,
-      content: [
-        { type: "thinking", thinking: "", signature: "x" },
-        { type: "text", text: JSON.stringify(answer.content) },
+      status: answer.status,
+      steps: [
+        { type: "model_output", content: [{ type: "text", text: JSON.stringify(answer.content) }] },
       ],
-      stop_reason: answer.stopReason,
-      stop_sequence: null,
-      usage: { input_tokens: 1, output_tokens: 1 },
     });
   });
-  claude = fake.listen(0);
-  await new Promise((resolve) => claude.once("listening", resolve));
-  process.env["ANTHROPIC_BASE_URL"] = `http://localhost:${(claude.address() as AddressInfo).port}`;
-  app = await startTestApp({ ANTHROPIC_API_KEY: "test-key", AI_DAILY_LIMIT: "8" });
+  gemini = fake.listen(0);
+  await new Promise((resolve) => gemini.once("listening", resolve));
+  process.env["GOOGLE_GEMINI_BASE_URL"] = `http://localhost:${(gemini.address() as AddressInfo).port}`;
+  app = await startTestApp({ GEMINI_API_KEY: "test-key", AI_DAILY_LIMIT: "10" });
   demo = await startTestApp({ DEMO_MODE: "true" });
 });
 after(async () => {
-  claude.closeAllConnections();
-  claude.close();
+  gemini.closeAllConnections();
+  gemini.close();
   await Promise.all([app.close(), demo.close()]);
 });
 beforeEach(() => {
   requests = [];
-  answer = { status: 200, stopReason: "end_turn", content: receipt };
+  answer = { httpStatus: 200, status: "completed", content: receipt };
 });
 
 const upload = (content = "%PDF-1.7") => {
@@ -77,8 +72,15 @@ test("a receipt fills in the form and nothing is saved", async () => {
     description: "Lunch",
     warnings: [],
   });
-  assert.equal(requests[0].model, "claude-haiku-5-5");
-  assert.equal(requests[0].messages[0].content[0].type, "document");
+  const [request] = requests;
+  assert.deepEqual([request.model, request.key, request.store], ["gemini-helium", "test-key", false]);
+  assert.match(request.path, /interactions$/);
+  assert.deepEqual(request.input[0], {
+    type: "document",
+    mime_type: "application/pdf",
+    data: Buffer.from("%PDF-1.7").toString("base64"),
+  });
+  assert.equal(request.response_format.schema.properties.vendor.type[1], "null");
   assert.equal(await app.db.expense.count(), 0);
 });
 
@@ -97,9 +99,13 @@ test("values that cannot be trusted stay empty", async () => {
 test("refusals, broken answers and outages give a clear message", async () => {
   answer.content = { ...receipt, isReceipt: false };
   assert.equal((await app.manager.post("/receipt-scan", upload())).status, 422);
-  answer = { status: 200, stopReason: "refusal", content: receipt };
+  answer = { httpStatus: 200, status: "incomplete", content: receipt };
   assert.equal((await app.manager.post("/receipt-scan", upload())).status, 502);
-  answer = { status: 400, stopReason: "", content: {} };
+  answer = { httpStatus: 200, status: "completed", content: { vendor: 5 } };
+  assert.equal((await app.manager.post("/receipt-scan", upload())).status, 502);
+  answer = { httpStatus: 429, status: "", content: {} };
+  assert.equal((await app.manager.post("/receipt-scan", upload())).status, 429);
+  answer = { httpStatus: 400, status: "", content: {} };
   const failed = await app.manager.post("/receipt-scan", upload());
   assert.equal(failed.status, 502);
   assert.match(failed.body.error, /fill in the fields yourself/);

@@ -9,7 +9,7 @@ const schema = z.object({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
   DEMO_MODE: z.stringbool().default(false),
-  ANTHROPIC_API_KEY: optional,
+  GEMINI_API_KEY: optional,
   AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(50),
 });
 

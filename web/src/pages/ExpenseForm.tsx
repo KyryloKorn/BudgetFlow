@@ -153,7 +153,7 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
               {busy === "scan" ? "Reading the receipt…" : "Fill in from the receipt"}
             </Button>
             <p role="status" className="mt-1 text-sm text-muted">
-              {scanNote ?? (receiptScan === "on" ? "The file is sent to Claude, an AI service, to read it." : "")}
+              {scanNote ?? (receiptScan === "on" ? "The file is sent to Google Gemini, an AI service, to read it." : "")}
             </p>
           </div>
         )}

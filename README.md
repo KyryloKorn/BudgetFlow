@@ -12,7 +12,7 @@ approves them, and every budget shows what is really left.
 - **Budgets** for a year or a month, for a whole department or one category, with warnings at 80% and 100%
 - **Import from Excel and CSV** with a preview, a problem list per row and duplicate checks
 - **Reports**: filtered expenses to Excel, a yearly summary to PDF
-- **Receipts** in private storage; Claude can read a receipt and fill in the form for the person to check
+- **Receipts** in private storage; Gemini can read a receipt and fill in the form for the person to check
 - **Activity log** of who changed what
 
 | Budgets | Import |
@@ -34,7 +34,7 @@ Drafts are visible only to their author. Nobody can approve their own expense.
 ## Built with
 
 React, TypeScript, Vite, Tailwind CSS, TanStack Table, Recharts · Node.js, Express,
-Zod, Prisma · Supabase (Postgres, Auth, Storage) · ExcelJS, PDFKit · Claude API · Docker
+Zod, Prisma · Supabase (Postgres, Auth, Storage) · ExcelJS, PDFKit · Gemini API · Docker
 
 ## Good to know
 
@@ -86,6 +86,8 @@ Without Docker you need Node.js 24 and a Postgres server for tests. Set
 
 5. Run `npm start` and open http://localhost:4000.
 
+To check your Gemini key, run `npm run try-scan`. It reads a made-up receipt.
+
 For development run `npm run dev` and `npm run dev:web` in two terminals.
 
 ## Tests
@@ -95,5 +97,5 @@ npm test            # calculations, permissions, file parsing, reports
 npm run test:api    # the whole API on a real Postgres, needs TEST_DATABASE_URL
 ```
 
-The API tests use a small stand-in for Supabase and Claude, so they need no accounts
+The API tests use a small stand-in for Supabase and Gemini, so they need no accounts
 and cost nothing.

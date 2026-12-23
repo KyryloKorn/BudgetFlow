@@ -15,10 +15,11 @@
     "typecheck": "tsc",
     "seed": "node --env-file=../.env scripts/seed.ts",
     "demo": "node scripts/local-demo.ts",
-    "create-admin": "node --env-file=../.env scripts/create-admin.ts"
+    "create-admin": "node --env-file=../.env scripts/create-admin.ts",
+    "try-scan": "node --env-file=../.env scripts/try-scan.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.21.0",
+    "@google/genai": "^3.11.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/supabase-js": "^2.120.1",

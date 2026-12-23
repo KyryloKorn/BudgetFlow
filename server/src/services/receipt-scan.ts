@@ -1,5 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import type { Config } from "../config.ts";
 import type { ReceiptMime } from "../domain/file-type.ts";
@@ -19,6 +18,7 @@ const receiptSchema = z.object({
   description: z.string().nullable(),
 });
 type ReceiptText = z.infer<typeof receiptSchema>;
+const receiptJsonSchema = z.toJSONSchema(receiptSchema);
 
 export interface ScanResult {
   isSample: boolean;
@@ -38,7 +38,7 @@ interface CategoryName {
 export type ScanMode = "on" | "demo" | "off";
 
 export function scanMode(config: Config): ScanMode {
-  if (config.ANTHROPIC_API_KEY) return "on";
+  if (config.GEMINI_API_KEY) return "on";
   return config.DEMO_MODE ? "demo" : "off";
 }
 
@@ -52,42 +52,44 @@ const instructions = `You read receipts and invoices for an expense app. Use onl
 - category: the best match from the list in the message, copied exactly, or null.
 - description: what was bought, in English, at most 10 words.`;
 
-function fileBlock(data: Buffer, mimeType: ReceiptMime): Anthropic.ContentBlockParam {
-  const base64 = data.toString("base64");
-  return mimeType === "application/pdf"
-    ? { type: "document", source: { type: "base64", media_type: mimeType, data: base64 } }
-    : { type: "image", source: { type: "base64", media_type: mimeType, data: base64 } };
-}
-
-async function askClaude(
+async function askGemini(
   apiKey: string,
   data: Buffer,
   mimeType: ReceiptMime,
   categories: CategoryName[],
 ): Promise<ReceiptText> {
-  const client = new Anthropic({ apiKey, timeout: 40_000, maxRetries: 1 });
+  const ai = new GoogleGenAI({ apiKey });
   try {
-    const response = await client.messages.parse({
-      model: "claude-haiku-5-5",
-      max_tokens: 4000,
-      system: instructions,
-      output_config: { effort: "low", format: zodOutputFormat(receiptSchema) },
-      messages: [
-        {
-          role: "user",
-          content: [
-            fileBlock(data, mimeType),
-            { type: "text", text: `Categories: ${JSON.stringify(categories.map(({ name }) => name))}` },
-          ],
-        },
-      ],
-    });
-    if (response.stop_reason !== "end_turn" || !response.parsed_output) {
-      throw new Error(`No usable answer: ${response.stop_reason}`);
+    const interaction = await ai.interactions.create(
+      {
+        model: "gemini-helium",
+        system_instruction: instructions,
+        input: [
+          {
+            type: mimeType === "application/pdf" ? "document" : "image",
+            mime_type: mimeType,
+            data: data.toString("base64"),
+          },
+          {
+            type: "text",
+            text: `Categories: ${JSON.stringify(categories.map(({ name }) => name))}`,
+          },
+        ],
+        response_format: { type: "text", mime_type: "application/json", schema: receiptJsonSchema },
+        generation_config: { thinking_level: "low", max_output_tokens: 4000 },
+        store: false,
+      },
+      { timeout: 40_000, maxRetries: 1 },
+    );
+    if (interaction.status !== "completed" || !interaction.output_text) {
+      throw new Error(`No usable answer: ${interaction.status}`);
     }
-    return response.parsed_output;
+    return receiptSchema.parse(JSON.parse(interaction.output_text));
   } catch (error) {
     console.error("Receipt scan failed:", error instanceof Error ? error.message : error);
+    if ((error as { status?: unknown }).status === 429) {
+      throw new HttpError(429, "Too many receipts were read just now. Try again in a minute.");
+    }
     throw new HttpError(502, "The receipt could not be read. Please fill in the fields yourself.");
   }
 }
@@ -133,13 +135,13 @@ const sampleReceipt = (): ReceiptText => ({
 });
 
 export async function scanReceipt(
-  config: Config,
+  config: Pick<Config, "GEMINI_API_KEY">,
   data: Buffer,
   mimeType: ReceiptMime,
   categories: CategoryName[],
 ): Promise<ScanResult> {
-  const receipt = config.ANTHROPIC_API_KEY
-    ? await askClaude(config.ANTHROPIC_API_KEY, data, mimeType, categories)
+  const receipt = config.GEMINI_API_KEY
+    ? await askGemini(config.GEMINI_API_KEY, data, mimeType, categories)
     : sampleReceipt();
-  return { isSample: !config.ANTHROPIC_API_KEY, ...toFormValues(receipt, categories) };
+  return { isSample: !config.GEMINI_API_KEY, ...toFormValues(receipt, categories) };
 }
