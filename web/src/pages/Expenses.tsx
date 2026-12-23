@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { DataTable, type Column } from "../components/DataTable.tsx";
+import { DownloadButton } from "../components/DownloadButton.tsx";
 import { Pager } from "../components/Pager.tsx";
 import { Button, EmptyNote, ErrorNote, Loading, PageHeader, StatusPill } from "../components/ui.tsx";
 import { useApi } from "../lib/api.ts";
@@ -113,6 +114,7 @@ export function Expenses() {
   return (
     <>
       <PageHeader title="Expenses">
+        <DownloadButton path={`/reports/expenses.xlsx?${query}`} fileName="expenses.xlsx">Excel</DownloadButton>
         {me.role === "manager" && (
           <>
             <Button look="secondary" icon="upload" onClick={() => setIsImporting(true)}>Import</Button>

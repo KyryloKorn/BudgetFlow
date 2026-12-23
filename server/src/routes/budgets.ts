@@ -6,10 +6,11 @@ import type { Actor } from "../domain/types.ts";
 import { actorOf, idParam, parse, requireAccess } from "../http.ts";
 import { logActivity } from "../services/activity.ts";
 import { toDecimal } from "../services/amounts.ts";
-import { budgetsWithUsage, yearTotals } from "../services/budget-usage.ts";
+import { budgetsWithUsage } from "../services/budget-usage.ts";
+import { buildDashboard } from "../services/dashboard.ts";
 
 const year = z.coerce.number().int().min(2000).max(2100);
-const yearQuery = z.object({ year: year.default(() => new Date().getUTCFullYear()) });
+export const yearQuery = z.object({ year: year.default(() => new Date().getUTCFullYear()) });
 const budgetSchema = z.object({
   departmentId: z.uuid("Choose a department"),
   categoryId: z.uuid().nullable(),
@@ -18,7 +19,7 @@ const budgetSchema = z.object({
   amountCents: z.int().min(0).max(999_999_999_999),
 });
 
-const ownDepartment = (actor: Actor) => (actor.role === "manager" ? actor.departmentId : null);
+export const ownDepartment = (actor: Actor) => (actor.role === "manager" ? actor.departmentId : null);
 
 export function budgetRoutes({ db }: AppContext): Router {
   const router = Router();
@@ -65,44 +66,7 @@ export function budgetRoutes({ db }: AppContext): Router {
 
   router.get("/dashboard", async (req, res) => {
     const query = parse(yearQuery, req.query);
-    const departmentId = ownDepartment(actorOf(res));
-    const totals = await yearTotals(db, query.year, departmentId);
-    const [budgets, departments, categories, pendingCount] = await Promise.all([
-      budgetsWithUsage(db, query.year, departmentId, totals),
-      db.department.findMany(),
-      db.category.findMany(),
-      db.expense.count({
-        where: { status: "submitted", ...(departmentId ? { departmentId } : {}) },
-      }),
-    ]);
-
-    const approved = totals.filter((total) => total.status === "approved");
-    const sum = (rows: typeof totals) => rows.reduce((cents, row) => cents + row.amountCents, 0);
-    const groupByName = (
-      list: { id: string; name: string }[],
-      key: "departmentId" | "categoryId",
-    ) =>
-      list
-        .map(({ id, name }) => ({ name, cents: sum(approved.filter((row) => row[key] === id)) }))
-        .filter((group) => group.cents > 0)
-        .sort((a, b) => b.cents - a.cents);
-
-    res.json({
-      year: query.year,
-      spentCents: sum(approved),
-      pendingCents: sum(totals.filter((total) => total.status === "submitted")),
-      pendingCount,
-      budgetCents: budgets
-        .filter((budget) => budget.categoryId === null && budget.month === null)
-        .reduce((cents, budget) => cents + budget.amountCents, 0),
-      byMonth: Array.from({ length: 12 }, (_, index) => ({
-        month: index + 1,
-        cents: sum(approved.filter((row) => Number(row.date.slice(5, 7)) === index + 1)),
-      })),
-      byDepartment: groupByName(departments, "departmentId"),
-      byCategory: groupByName(categories, "categoryId"),
-      alerts: budgets.filter((budget) => budget.usage.level !== "ok"),
-    });
+    res.json(await buildDashboard(db, query.year, ownDepartment(actorOf(res))));
   });
 
   return router;

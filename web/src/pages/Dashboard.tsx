@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { DownloadButton } from "../components/DownloadButton.tsx";
 import { Icon } from "../components/icons.tsx";
 import { BudgetMeter, BudgetPill, ErrorNote, Loading, PageHeader } from "../components/ui.tsx";
 import { currentYear, YearPicker } from "../components/YearPicker.tsx";
@@ -128,6 +129,9 @@ export function Dashboard() {
     <>
       <PageHeader title={me.departmentName ? `${me.departmentName} dashboard` : "Dashboard"}>
         <YearPicker value={year} onChange={setYear} />
+        <DownloadButton path={`/reports/summary.pdf?year=${year}`} fileName={`budget-summary-${year}.pdf`}>
+          PDF report
+        </DownloadButton>
       </PageHeader>
       {error && <ErrorNote message={error} onRetry={reload} />}
       {!data && !error && <Loading />}
