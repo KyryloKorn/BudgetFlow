@@ -10,9 +10,11 @@
     "dev": "node --watch --env-file=../.env src/index.ts",
     "generate": "prisma generate",
     "migrate": "node --env-file=../.env ../node_modules/prisma/build/index.js migrate deploy",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "test:api": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "seed": "node --env-file=../.env scripts/seed.ts",
+    "demo": "node scripts/local-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

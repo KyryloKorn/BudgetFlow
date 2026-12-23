@@ -1,51 +1,22 @@
 import { randomBytes } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import pg from "pg";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { createContext } from "../src/context.ts";
 import type { Role } from "../src/domain/types.ts";
+import { createDatabase } from "./database.ts";
 import { startFakeSupabase } from "./fake-supabase.ts";
-
-const baseUrl = process.env["TEST_DATABASE_URL"];
-const migrations = new URL("../prisma/migrations/", import.meta.url);
-
-async function runSql(connectionString: string, sql: string) {
-  const client = new pg.Client({ connectionString });
-  await client.connect();
-  try {
-    await client.query(sql);
-  } finally {
-    await client.end();
-  }
-}
-
-async function readMigrations(): Promise<string> {
-  const folders = (await readdir(migrations, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  const files = folders.map((name) => readFile(new URL(`${name}/migration.sql`, migrations), "utf8"));
-  return (await Promise.all(files)).join("\n");
-}
 
 /**
  * Starts the whole server on a fresh database of its own, so test files can run
  * at the same time. The database is dropped again by close().
  */
 export async function startTestApp(env: Record<string, string> = {}) {
-  if (!baseUrl) throw new Error("Set TEST_DATABASE_URL to a Postgres server used only for tests");
-  const name = `budgetflow_test_${randomBytes(6).toString("hex")}`;
-  const databaseUrl = new URL(baseUrl);
-  databaseUrl.pathname = `/${name}`;
-  await runSql(baseUrl, `CREATE DATABASE ${name}`);
-  await runSql(databaseUrl.href, await readMigrations());
-
+  const database = await createDatabase(`budgetflow_test_${randomBytes(6).toString("hex")}`);
   const supabase = await startFakeSupabase();
   const context = createContext(
     loadConfig({
-      DATABASE_URL: databaseUrl.href,
+      DATABASE_URL: database.url,
       SUPABASE_URL: supabase.url,
       SUPABASE_PUBLISHABLE_KEY: "public",
       SUPABASE_SECRET_KEY: "secret",
@@ -109,7 +80,7 @@ export async function startTestApp(env: Record<string, string> = {}) {
       server.close();
       supabase.close();
       await db.$disconnect();
-      await runSql(baseUrl, `DROP DATABASE ${name} WITH (FORCE)`);
+      await database.drop();
     },
   };
 }
