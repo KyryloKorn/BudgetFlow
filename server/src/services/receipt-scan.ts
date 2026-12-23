@@ -71,6 +71,7 @@ async function retryOnce<T>(request: () => Promise<T>): Promise<T> {
 
 async function askGemini(
   apiKey: string,
+  model: string,
   data: Buffer,
   mimeType: ReceiptMime,
   categories: CategoryName[],
@@ -80,7 +81,7 @@ async function askGemini(
     const interaction = await retryOnce(() =>
       ai.interactions.create(
         {
-          model: "gemini-helium",
+          model,
           system_instruction: instructions,
           input: [
             {
@@ -154,13 +155,13 @@ const sampleReceipt = (): ReceiptText => ({
 });
 
 export async function scanReceipt(
-  config: Pick<Config, "GEMINI_API_KEY">,
+  config: Pick<Config, "GEMINI_API_KEY" | "GEMINI_MODEL">,
   data: Buffer,
   mimeType: ReceiptMime,
   categories: CategoryName[],
 ): Promise<ScanResult> {
   const receipt = config.GEMINI_API_KEY
-    ? await askGemini(config.GEMINI_API_KEY, data, mimeType, categories)
+    ? await askGemini(config.GEMINI_API_KEY, config.GEMINI_MODEL, data, mimeType, categories)
     : sampleReceipt();
   return { isSample: !config.GEMINI_API_KEY, ...toFormValues(receipt, categories) };
 }

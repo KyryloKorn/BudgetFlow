@@ -3,6 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { loadConfig } from "../src/config.ts";
 import { startTestApp, type TestApp } from "./test-app.ts";
 
 let app: TestApp;
@@ -142,6 +143,18 @@ test("the daily limit stops further paid calls", async () => {
   }
   assert.equal(last, 429);
   assert.ok(requests.length < 5);
+});
+
+test("another Gemini model can be chosen in the settings", () => {
+  const model = (value?: string) =>
+    loadConfig({
+      DATABASE_URL: "x",
+      SUPABASE_URL: "http://localhost",
+      SUPABASE_PUBLISHABLE_KEY: "x",
+      SUPABASE_SECRET_KEY: "x",
+      ...(value === undefined ? {} : { GEMINI_MODEL: value }),
+    }).GEMINI_MODEL;
+  assert.deepEqual([model(), model(" "), model("gemini-other")], ["gemini-helium", "gemini-helium", "gemini-other"]);
 });
 
 test("without a key the demo returns a marked sample", async () => {

@@ -23,12 +23,14 @@ if (!apiKey) {
   console.error("GEMINI_API_KEY is missing in .env");
   process.exit(1);
 }
+const model = process.env["GEMINI_MODEL"]?.trim() || "gemini-helium";
+console.log(`Model: ${model}`);
 const categories = ["Office", "Software", "Travel"].map((name) => ({ id: name, name }));
 try {
   const path = process.argv[2];
   const receipt = path ? await readFile(path) : await sampleReceipt();
   const type = checkReceiptFile(receipt);
-  const result = await scanReceipt({ GEMINI_API_KEY: apiKey }, receipt, type, categories);
+  const result = await scanReceipt({ GEMINI_API_KEY: apiKey, GEMINI_MODEL: model }, receipt, type, categories);
   if (!path) console.log("Expected: Maple Stationery Supply, 4875 cents, 2026-03-14, Office");
   console.log(result);
 } catch (error) {
