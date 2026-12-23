@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import PDFDocument from "pdfkit";
 import { scanReceipt } from "../src/services/receipt-scan.ts";
+import { checkReceiptFile } from "../src/services/receipts.ts";
 
 function sampleReceipt(): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -23,9 +25,11 @@ if (!apiKey) {
 }
 const categories = ["Office", "Software", "Travel"].map((name) => ({ id: name, name }));
 try {
-  const receipt = await sampleReceipt();
-  const result = await scanReceipt({ GEMINI_API_KEY: apiKey }, receipt, "application/pdf", categories);
-  console.log("Expected: Maple Stationery Supply, 4875 cents, 2026-03-14, Office");
+  const path = process.argv[2];
+  const receipt = path ? await readFile(path) : await sampleReceipt();
+  const type = checkReceiptFile(receipt);
+  const result = await scanReceipt({ GEMINI_API_KEY: apiKey }, receipt, type, categories);
+  if (!path) console.log("Expected: Maple Stationery Supply, 4875 cents, 2026-03-14, Office");
   console.log(result);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

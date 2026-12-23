@@ -86,7 +86,8 @@ Without Docker you need Node.js 24 and a Postgres server for tests. Set
 
 5. Run `npm start` and open http://localhost:4000.
 
-To check your Gemini key, run `npm run try-scan`. It reads a made-up receipt.
+To check your Gemini key, run `npm run try-scan`. It reads a made-up
+receipt, or your own file: `npm run try-scan -- C:/path/receipt.jpg`.
 
 For development run `npm run dev` and `npm run dev:web` in two terminals.
 
