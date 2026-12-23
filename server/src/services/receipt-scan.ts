@@ -107,7 +107,7 @@ async function askGemini(
   } catch (error) {
     console.error("Receipt scan failed:", error instanceof Error ? error.message : error);
     if ((error as { status?: unknown }).status === 429) {
-      throw new HttpError(429, "Too many receipts were read just now. Try again in a minute.");
+      throw new HttpError(429, "The Gemini limit is reached. Fill in the fields yourself or try again later.");
     }
     throw new HttpError(502, "The receipt could not be read. Please fill in the fields yourself.");
   }
