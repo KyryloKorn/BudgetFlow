@@ -6,8 +6,13 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "node --env-file-if-exists=../.env src/index.ts",
+    "dev": "node --watch --env-file=../.env src/index.ts",
+    "generate": "prisma generate",
+    "migrate": "node --env-file=../.env ../node_modules/prisma/build/index.js migrate deploy",
     "test": "node --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "test:api": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -26,6 +31,8 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
     "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "typescript": "^7.0.2"
   }

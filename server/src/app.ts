@@ -1,0 +1,53 @@
+import express, { Router, type Express } from "express";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { requireUser } from "./auth.ts";
+import type { AppContext } from "./context.ts";
+import { handleErrors, notFound } from "./http.ts";
+import { budgetRoutes } from "./routes/budgets.ts";
+import { companyRoutes } from "./routes/company.ts";
+import { expenseRoutes } from "./routes/expenses.ts";
+import { sessionRoutes } from "./routes/session.ts";
+
+const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
+
+export function createApp(context: AppContext): Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "same-origin",
+    });
+    next();
+  });
+
+  const api = Router();
+  api.use(express.json({ limit: "1mb" }));
+  api.use((_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  api.get("/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+  api.use(sessionRoutes(context));
+  api.use(requireUser(context));
+  api.use(companyRoutes(context));
+  api.use(expenseRoutes(context));
+  api.use(budgetRoutes(context));
+  api.use(() => {
+    throw notFound("Page");
+  });
+  app.use("/api", api);
+
+  if (existsSync(webDist)) {
+    app.use(express.static(webDist, { index: false }));
+    app.get("/{*path}", (_req, res) => {
+      res.sendFile("index.html", { root: webDist });
+    });
+  }
+  app.use(handleErrors);
+  return app;
+}

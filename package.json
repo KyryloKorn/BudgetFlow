@@ -12,10 +12,16 @@
   "overrides": {
     "mysql2": ">=3.24.7",
     "unzipper": ">=0.12.5",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "effect": "^3.22.6"
   },
   "scripts": {
+    "dev": "npm run dev -w server",
+    "build": "npm run build -w web",
+    "start": "npm run start -w server",
     "test": "npm test -w server",
-    "typecheck": "npm run typecheck -w server && npm run typecheck -w web"
+    "test:api": "npm run test:api -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "postinstall": "npm run generate -w server"
   }
 }
