@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { BudgetMeter, BudgetPill, Button, Dialog, EmptyNote, ErrorNote, Field, Loading, PageHeader, useNotify } from "../components/ui.tsx";
 import { currentYear, YearPicker } from "../components/YearPicker.tsx";
@@ -11,6 +11,13 @@ const months = Array.from({ length: 12 }, (_, index) => index + 1);
 const nameOf = (budget: Budget) =>
   `${budget.departmentName}, ${budget.categoryName ?? "all categories"}, ${periodName(budget.month)}`;
 
+const phoneScreen = window.matchMedia("(max-width: 47.99rem)");
+const watchScreen = (notify: () => void) => {
+  phoneScreen.addEventListener("change", notify);
+  return () => phoneScreen.removeEventListener("change", notify);
+};
+const useIsPhone = () => useSyncExternalStore(watchScreen, () => phoneScreen.matches);
+
 interface FormProps {
   budget: Budget | null;
   budgets: Budget[];
@@ -19,9 +26,10 @@ interface FormProps {
   categories: ListItem[];
   onClose: () => void;
   onSaved: () => void;
+  onDelete: (() => void) | undefined;
 }
 
-function BudgetForm({ budget, budgets, year, departments, categories, onClose, onSaved }: FormProps) {
+function BudgetForm({ budget, budgets, year, departments, categories, onClose, onSaved, onDelete }: FormProps) {
   const notify = useNotify();
   const [departmentId, setDepartmentId] = useState(budget?.departmentId ?? "");
   const [categoryId, setCategoryId] = useState(budget?.categoryId ?? "");
@@ -104,7 +112,8 @@ function BudgetForm({ budget, budgets, year, departments, categories, onClose, o
             There is already a budget of {formatMoney(existing.amountCents)} for this. Saving replaces it.
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          {onDelete && <Button look="danger" className="mr-auto" onClick={onDelete}>Delete</Button>}
           <Button look="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" isBusy={isBusy}>Save budget</Button>
         </div>
@@ -117,6 +126,7 @@ export function Budgets() {
   const me = useMe();
   const notify = useNotify();
   const canEdit = me.role !== "manager";
+  const isPhone = useIsPhone();
   const [year, setYear] = useState(currentYear);
   const budgets = useApi<Budget[]>(`/budgets?year=${year}`);
   const departments = useApi<ListItem[]>("/departments");
@@ -132,7 +142,13 @@ export function Budgets() {
         sortBy: (budget) => nameOf(budget),
         cell: (budget) => (
           <>
-            <span className="block font-medium">{budget.departmentName}</span>
+            {canEdit && isPhone ? (
+              <button type="button" aria-label={`Change ${nameOf(budget)}`} className="block text-left font-medium text-brand hover:underline">
+                {budget.departmentName}
+              </button>
+            ) : (
+              <span className="block font-medium">{budget.departmentName}</span>
+            )}
             <span className="block text-muted">{budget.categoryName ?? "All categories"}</span>
             <span className="block text-muted md:hidden">{periodName(budget.month)}</span>
           </>
@@ -144,11 +160,11 @@ export function Budgets() {
         header: "Used",
         sortBy: (budget) => budget.usage.percent ?? 0,
         cell: (budget) => (
-          <div className="min-w-32 lg:min-w-56">
-            <p className="mb-1.5 flex justify-between gap-3 whitespace-nowrap tabular-nums">
+          <div className="min-w-20 xl:min-w-56">
+            <p className="mb-1.5 flex flex-wrap justify-between gap-x-3 whitespace-nowrap tabular-nums">
               <span>
                 {formatMoney(budget.usage.spentCents)}
-                <span className="hidden text-muted lg:inline"> of {formatMoney(budget.amountCents)}</span>
+                <span className="hidden text-muted xl:inline"> of {formatMoney(budget.amountCents)}</span>
               </span>
               <span className="text-muted">{budget.usage.percent === null ? "–" : `${budget.usage.percent}%`}</span>
             </p>
@@ -166,7 +182,7 @@ export function Budgets() {
         ),
       },
       { id: "level", header: "State", hideOnPhone: true, sortBy: (budget) => budget.usage.percent ?? 0, cell: (budget) => <BudgetPill budget={budget} /> },
-      ...(canEdit
+      ...(canEdit && !isPhone
         ? [
             {
               id: "actions",
@@ -182,7 +198,7 @@ export function Budgets() {
           ]
         : []),
     ],
-    [canEdit],
+    [canEdit, isPhone],
   );
 
   return (
@@ -203,6 +219,7 @@ export function Budgets() {
             columns={columns}
             rows={budgets.data}
             rowId={(budget) => budget.id}
+            {...(canEdit && isPhone ? { onRowClick: setForm } : {})}
             empty={
               <EmptyNote title={`No budgets for ${year}`}>
                 {canEdit ? "Add the first one with New budget." : "Finance has not set a budget for your department yet."}
@@ -221,6 +238,14 @@ export function Budgets() {
           departments={departments.data}
           categories={categories.data}
           onClose={() => setForm(null)}
+          onDelete={
+            form !== "new" && isPhone
+              ? () => {
+                  setForm(null);
+                  setRemoving(form);
+                }
+              : undefined
+          }
           onSaved={() => {
             setForm(null);
             budgets.reload();
