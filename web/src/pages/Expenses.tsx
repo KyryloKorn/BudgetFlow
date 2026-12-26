@@ -71,23 +71,26 @@ export function Expenses() {
         id: "expenseDate",
         header: "Date",
         sortBy: (expense) => expense.expenseDate,
-        cell: (expense) => <span className="whitespace-nowrap">{formatDate(expense.expenseDate)}</span>,
+        cell: (expense) => <span className="min-[360px]:whitespace-nowrap">{formatDate(expense.expenseDate)}</span>,
       },
       {
         id: "vendor",
         header: "Vendor",
         sortBy: (expense) => expense.vendor,
         cell: (expense) => (
-          <button type="button" className="text-left font-medium text-brand hover:underline">
-            {expense.vendor}
-          </button>
+          <>
+            <button type="button" className="text-left font-medium text-brand hover:underline">
+              {expense.vendor}
+            </button>
+            <span className="mt-1 block md:hidden"><StatusPill status={expense.status} /></span>
+          </>
         ),
       },
       ...(me.role === "manager"
         ? []
         : [{ id: "department", header: "Department", hideOnPhone: true, cell: (expense: Expense) => expense.departmentName }]),
       { id: "category", header: "Category", hideOnPhone: true, cell: (expense) => expense.categoryName },
-      { id: "status", header: "Status", sortBy: (expense) => expense.status, cell: (expense) => <StatusPill status={expense.status} /> },
+      { id: "status", header: "Status", hideOnPhone: true, sortBy: (expense) => expense.status, cell: (expense) => <StatusPill status={expense.status} /> },
       {
         id: "amount",
         header: "Amount",
