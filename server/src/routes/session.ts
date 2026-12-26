@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AppContext } from "../context.ts";
 import { actorOf, HttpError, parse } from "../http.ts";
 import { requireUser } from "../auth.ts";
-import { scanMode } from "../services/receipt-scan.ts";
+import { needsConsent, scanMode } from "../services/receipt-scan.ts";
 
 export const demoEmails = {
   admin: "admin@budgetflow.demo",
@@ -21,6 +21,7 @@ export function sessionRoutes(context: AppContext): Router {
       supabaseKey: config.SUPABASE_PUBLISHABLE_KEY,
       demoMode: config.DEMO_MODE,
       receiptScan: scanMode(config),
+      receiptScanNeedsConsent: needsConsent(config),
     });
   });
 
@@ -47,6 +48,8 @@ export function sessionRoutes(context: AppContext): Router {
       role: profile.role,
       departmentId: profile.departmentId,
       departmentName: profile.department?.name ?? null,
+      mustChangePassword: profile.mustChangePassword,
+      hasSecondStep: profile.hasSecondStep,
     });
   });
 

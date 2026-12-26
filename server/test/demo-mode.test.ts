@@ -15,9 +15,9 @@ const getMe = (app: TestApp, token: string) =>
   fetch(`${app.url}/me`, { headers: { Authorization: `Bearer ${token}` } });
 
 test("a demo sign-in stops working when demo mode is off", async () => {
-  const demoToken = await demo.supabase.issueToken(demo.admin.id, 3600, "otp");
+  const demoToken = await demo.supabase.issueToken(demo.admin.id, { method: "otp" });
   assert.equal((await getMe(demo, demoToken)).status, 200);
-  const oldToken = await normal.supabase.issueToken(normal.admin.id, 3600, "otp");
+  const oldToken = await normal.supabase.issueToken(normal.admin.id, { method: "otp" });
   assert.equal((await getMe(normal, oldToken)).status, 401);
   assert.equal((await normal.admin.get("/me")).status, 200);
 });

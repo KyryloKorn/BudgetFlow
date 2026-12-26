@@ -9,6 +9,8 @@ export interface Me {
   role: Role;
   departmentId: string | null;
   departmentName: string | null;
+  mustChangePassword: boolean;
+  hasSecondStep: boolean;
 }
 
 export interface User {
@@ -18,6 +20,7 @@ export interface User {
   role: Role;
   departmentId: string | null;
   isActive: boolean;
+  hasSecondStep: boolean;
 }
 
 export interface ListItem {

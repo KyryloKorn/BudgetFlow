@@ -14,7 +14,7 @@ const getMe = (token?: string) =>
 test("requests without a valid token are refused", async () => {
   assert.equal((await getMe()).status, 401);
   assert.equal((await getMe("nonsense")).status, 401);
-  assert.equal((await getMe(await app.supabase.issueToken(app.admin.id, -60))).status, 401);
+  assert.equal((await getMe(await app.supabase.issueToken(app.admin.id, { lifetimeSeconds: -60 }))).status, 401);
 
   const [header, , signature] = (await app.supabase.issueToken(app.manager.id)).split(".");
   const payload = { sub: app.admin.id, exp: Math.floor(Date.now() / 1000) + 3600 };

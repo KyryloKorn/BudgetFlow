@@ -43,7 +43,8 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
     description: expense?.description ?? "",
   });
   const [file, setFile] = useState<File | null>(null);
-  const { receiptScan } = useSession();
+  const { receiptScan, scanNeedsConsent } = useSession();
+  const [hasConsent, setHasConsent] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string>();
@@ -62,6 +63,7 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
     setScanNote(null);
     try {
       const form = new FormData();
+      if (hasConsent) form.set("consent", "yes");
       form.set("file", await shrinkImage(file), file.name);
       const found = await api.post<ScanResult>("/receipt-scan", form);
       setValues((previous) => ({
@@ -141,6 +143,7 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
               accept={receiptTypes}
               onChange={(event) => {
                 setFile(event.target.files?.[0] ?? null);
+                setHasConsent(false);
                 setScanNote(null);
               }}
               className="input file:mr-3 file:rounded file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:font-semibold file:text-brand"
@@ -149,7 +152,16 @@ export function ExpenseForm({ expense, categories, onClose, onSaved }: Props) {
         </Field>
         {file && receiptScan !== "off" && (
           <div>
-            <Button look="secondary" icon="scan" isBusy={busy === "scan"} disabled={busy !== null} onClick={() => void readReceipt()}>
+            {scanNeedsConsent && (
+              <label className="mb-3 flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">
+                <input type="checkbox" checked={hasConsent} onChange={(event) => setHasConsent(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand" />
+                <span>
+                  This receipt has no personal data and may be sent to Google's free AI service.
+                  Google may use it to improve its products.
+                </span>
+              </label>
+            )}
+            <Button look="secondary" icon="scan" isBusy={busy === "scan"} disabled={busy !== null || (scanNeedsConsent && !hasConsent)} onClick={() => void readReceipt()}>
               {busy === "scan" ? "Reading the receipt…" : "Fill in from the receipt"}
             </Button>
             <p role="status" className="mt-1 text-sm text-muted">

@@ -59,6 +59,10 @@ model Profile {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  sessionsValidFrom  DateTime? @map("sessions_valid_from") @db.Timestamptz(3)
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  hasSecondStep      Boolean   @default(false) @map("has_second_step")
+
   department      Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   expenses        Expense[]     @relation("author")
   decidedExpenses Expense[]     @relation("decider")

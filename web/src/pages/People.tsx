@@ -25,7 +25,7 @@ function UserForm({ user, departments, onClose, onSaved }: FormProps) {
   async function save(form: FormData) {
     setIsBusy(true);
     setError(null);
-    const password = String(form.get("password"));
+    const password = String(form.get("password") ?? "");
     const common = {
       fullName: form.get("fullName"),
       role,
@@ -42,6 +42,19 @@ function UserForm({ user, departments, onClose, onSaved }: FormProps) {
         await api.post("/users", { ...common, email: form.get("email"), password });
       }
       notify(user ? "Changes saved" : "Person added");
+      onSaved();
+    } catch (problem) {
+      setError(messageOf(problem));
+      setIsBusy(false);
+    }
+  }
+
+  async function removeSecondStep() {
+    setIsBusy(true);
+    setError(null);
+    try {
+      await api.delete(`/users/${user!.id}/second-step`);
+      notify("The second step was removed");
       onSaved();
     } catch (problem) {
       setError(messageOf(problem));
@@ -90,21 +103,26 @@ function UserForm({ user, departments, onClose, onSaved }: FormProps) {
             )}
           </Field>
         )}
-        <Field
-          label={user ? "New password" : "Password"}
-          hint={user ? "Leave empty to keep the current one" : "At least 8 characters. Pass it on to the person."}
+        {!isSelf && <Field
+          label={user ? "New password" : "First password"}
+          hint={`At least 12 characters. The person replaces it at the next sign-in.${user ? " Leave empty to keep the current one." : ""}`}
         >
           {(field) => (
-            <input {...field} name="password" type="password" minLength={8} maxLength={72} required={!user} autoComplete="new-password" className="input" />
+            <input {...field} name="password" type="password" minLength={12} maxLength={72} required={!user} autoComplete="new-password" className="input" />
           )}
-        </Field>
+        </Field>}
         {user && !isSelf && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="isActive" defaultChecked={user.isActive} className="size-4 accent-brand" />
             Can sign in
           </label>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          {user?.hasSecondStep && !isSelf && (
+            <Button look="danger" className="mr-auto" disabled={isBusy} onClick={() => void removeSecondStep()}>
+              Remove second step
+            </Button>
+          )}
           <Button look="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" isBusy={isBusy}>{user ? "Save changes" : "Add person"}</Button>
         </div>

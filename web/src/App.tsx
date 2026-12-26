@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout.tsx";
 import { Loading, ToastProvider } from "./components/ui.tsx";
 import { useSession } from "./lib/session.tsx";
+import { Account, ChoosePassword } from "./pages/Account.tsx";
 import { Activity } from "./pages/Activity.tsx";
 import { Budgets } from "./pages/Budgets.tsx";
 import { Expenses } from "./pages/Expenses.tsx";
@@ -15,6 +16,7 @@ const Dashboard = lazy(async () => ({ default: (await import("./pages/Dashboard.
 export function App() {
   const { me } = useSession();
   if (!me) return <SignIn />;
+  if (me.mustChangePassword) return <ChoosePassword />;
   return (
     <ToastProvider key={me.id}>
       <Routes>
@@ -29,6 +31,7 @@ export function App() {
           />
           <Route path="expenses" element={<Expenses />} />
           <Route path="budgets" element={<Budgets />} />
+          <Route path="account" element={<Account />} />
           {me.role === "admin" && (
             <>
               <Route path="people" element={<People />} />

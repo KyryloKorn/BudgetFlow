@@ -1,10 +1,12 @@
 import express, { Router, type Express } from "express";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { requireUser } from "./auth.ts";
+import { requireOwnPassword, requireUser } from "./auth.ts";
 import type { AppContext } from "./context.ts";
+import { protectionHeaders } from "./headers.ts";
 import { handleErrors, notFound } from "./http.ts";
 import { createLimiters, defaultLimits } from "./limits.ts";
+import { accountRoutes } from "./routes/account.ts";
 import { budgetRoutes } from "./routes/budgets.ts";
 import { companyRoutes } from "./routes/company.ts";
 import { expenseRoutes } from "./routes/expenses.ts";
@@ -20,14 +22,7 @@ export function createApp(context: AppContext, limits = defaultLimits): Express 
   const limiters = createLimiters(limits);
   app.disable("x-powered-by");
   app.set("trust proxy", context.config.TRUST_PROXY_HOPS);
-  app.use((_req, res, next) => {
-    res.set({
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY",
-      "Referrer-Policy": "same-origin",
-    });
-    next();
-  });
+  app.use(protectionHeaders(context.config.SUPABASE_URL));
 
   const api = Router();
   api.use(limiters.perAddress);
@@ -42,6 +37,8 @@ export function createApp(context: AppContext, limits = defaultLimits): Express 
   api.use("/demo-login", limiters.demoLogin);
   api.use(sessionRoutes(context));
   api.use(requireUser(context));
+  api.use("/me", limiters.accountChange, accountRoutes(context));
+  api.use(requireOwnPassword);
   api.use(["/import", "/receipt-scan", "/reports"], limiters.heavyWork);
   api.post("/expenses/:id/receipts", limiters.heavyWork);
   api.use(companyRoutes(context));

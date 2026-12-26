@@ -47,6 +47,10 @@ Zod, Prisma · Supabase (Postgres, Auth, Storage) · ExcelJS, PDFKit · Gemini A
 - The database connection is always encrypted and the server's certificate is checked.
 - Uploaded files are read in a separate thread with a memory and time limit, and
   requests are limited per address and per person.
+- People choose their own password at the first sign-in and can add a code from an app as a
+  second step. A session ends after 12 hours, after 30 minutes without activity, and when
+  the password changes.
+- A Content-Security-Policy limits what the pages may load and where they may send data.
 - Values read from a receipt are treated as untrusted input and never saved without a person.
 
 ## Try it on your computer
@@ -95,6 +99,9 @@ Without Docker you need Node.js 24 and a Postgres server for tests. Set
 
 Behind a hosting provider's proxy set `TRUST_PROXY_HOPS` to the number of proxies,
 usually 1. Otherwise all visitors share one request limit.
+
+Google may use files sent to the free Gemini tier, so the form asks for consent before each
+receipt. Set `GEMINI_PAID_PROJECT=true` only when the key belongs to a paid Google project.
 
 To check your Gemini key, run `npm run try-scan`. It reads a made-up
 receipt, or your own file: `npm run try-scan -- C:/path/receipt.jpg`.

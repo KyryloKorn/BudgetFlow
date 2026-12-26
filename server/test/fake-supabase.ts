@@ -6,7 +6,19 @@ interface FakeUser {
   id: string;
   email: string;
   password: string;
+  factors: { id: string; factor_type: "totp"; status: "verified" | "unverified" }[];
+  updatedAt: Date;
 }
+
+interface TokenOptions {
+  lifetimeSeconds?: number;
+  method?: SignInMethod;
+  signedInAt?: number;
+  aal?: "aal1" | "aal2";
+}
+
+/** The only code the stand-in accepts as a second step. */
+export const testCode = "123456";
 
 type SignInMethod = "password" | "otp";
 
@@ -22,7 +34,7 @@ export async function startFakeSupabase(port = 0) {
   const users = new Map<string, FakeUser>();
   const files = new Map<string, { type: string; data: Buffer }>();
   const oneTimeTokens = new Map<string, string>();
-  const refreshTokens = new Map<string, { userId: string; method: SignInMethod }>();
+  const refreshTokens = new Map<string, { userId: string } & Required<Omit<TokenOptions, "lifetimeSeconds">>>();
   const kid = randomUUID();
   const keys = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
@@ -32,8 +44,7 @@ export async function startFakeSupabase(port = 0) {
 
   async function issueToken(
     userId: string,
-    lifetimeSeconds = 3600,
-    method: SignInMethod = "password",
+    { lifetimeSeconds = 3600, method = "password", signedInAt, aal = "aal1" }: TokenOptions = {},
   ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     const content = [
@@ -43,7 +54,8 @@ export async function startFakeSupabase(port = 0) {
         role: "authenticated",
         iat: now,
         exp: now + lifetimeSeconds,
-        amr: [{ method, timestamp: now }],
+        aal,
+        amr: [{ method, timestamp: signedInAt ?? now }],
       },
     ]
       .map((part) => base64url(JSON.stringify(part)))
@@ -56,7 +68,7 @@ export async function startFakeSupabase(port = 0) {
     return `${content}.${base64url(signature)}`;
   }
 
-  const toPublicUser = ({ id, email }: FakeUser) => ({
+  const toPublicUser = ({ id, email, factors, updatedAt }: FakeUser) => ({
     id,
     email,
     aud: "authenticated",
@@ -64,13 +76,18 @@ export async function startFakeSupabase(port = 0) {
     app_metadata: {},
     user_metadata: {},
     created_at: new Date().toISOString(),
+    updated_at: updatedAt.toISOString(),
+    factors: factors.map((factor) => ({ ...factor, created_at: "", updated_at: "" })),
   });
 
-  async function newSession(user: FakeUser, method: SignInMethod) {
+  async function newSession(
+    user: FakeUser,
+    { method = "password", aal = "aal1", signedInAt = Math.floor(Date.now() / 1000) }: TokenOptions = {},
+  ) {
     const refreshToken = randomUUID();
-    refreshTokens.set(refreshToken, { userId: user.id, method });
+    refreshTokens.set(refreshToken, { userId: user.id, method, aal, signedInAt });
     return {
-      access_token: await issueToken(user.id, 3600, method),
+      access_token: await issueToken(user.id, { method, aal, signedInAt }),
       token_type: "bearer",
       expires_in: 3600,
       refresh_token: refreshToken,
@@ -79,7 +96,7 @@ export async function startFakeSupabase(port = 0) {
   }
 
   function addUser(email: string, password: string): FakeUser {
-    const user = { id: randomUUID(), email, password };
+    const user = { id: randomUUID(), email, password, factors: [], updatedAt: new Date() };
     users.set(user.id, user);
     return user;
   }
@@ -114,7 +131,7 @@ export async function startFakeSupabase(port = 0) {
       res.status(400).json({ code: "invalid_credentials", message: "Invalid login credentials" });
       return;
     }
-    res.json(await newSession(user, previous?.method ?? "password"));
+    res.json(await newSession(user, previous));
   });
   app.post("/auth/v1/verify", async (req, res) => {
     const user = users.get(oneTimeTokens.get(req.body.token_hash) ?? "");
@@ -123,7 +140,7 @@ export async function startFakeSupabase(port = 0) {
       res.status(403).json({ code: "otp_expired", message: "Token has expired or is invalid" });
       return;
     }
-    res.json(await newSession(user, "otp"));
+    res.json(await newSession(user, { method: "otp" }));
   });
   app.post("/auth/v1/logout", (_req, res) => {
     res.status(204).end();
@@ -157,13 +174,56 @@ export async function startFakeSupabase(port = 0) {
     })
     .put((req, res) => {
       const user = users.get(req.params.id)!;
-      Object.assign(user, req.body);
+      Object.assign(user, req.body, { updatedAt: new Date() });
       res.json(toPublicUser(user));
     })
     .delete((req, res) => {
       users.delete(req.params.id);
       res.json({});
     });
+
+  app.get("/auth/v1/admin/users/:id/factors", (req, res) => {
+    res.json(users.get(req.params.id)?.factors ?? []);
+  });
+  app.delete("/auth/v1/admin/users/:id/factors/:factor", (req, res) => {
+    const user = users.get(req.params.id)!;
+    user.factors = user.factors.filter(({ id }) => id !== req.params.factor);
+    res.json({ id: req.params.factor });
+  });
+
+  const claimsOf = (req: express.Request) =>
+    JSON.parse(
+      Buffer.from(req.headers.authorization!.split(".")[1]!, "base64url").toString(),
+    ) as { sub: string; amr: { timestamp: number }[] };
+  app.get("/auth/v1/user", (req, res) => {
+    res.json(toPublicUser(users.get(claimsOf(req).sub)!));
+  });
+  app.post("/auth/v1/factors", (req, res) => {
+    const factor = { id: randomUUID(), factor_type: "totp" as const, status: "unverified" as const };
+    users.get(claimsOf(req).sub)!.factors.push(factor);
+    const qrCode =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="#000" d="M1 1h8v8H1z"/></svg>';
+    res.json({ id: factor.id, type: "totp", totp: { qr_code: qrCode, secret: "TESTSECRET", uri: "otpauth://totp/x" } });
+  });
+  app.post("/auth/v1/factors/:id/challenge", (_req, res) => {
+    res.json({ id: randomUUID(), type: "totp", expires_at: Math.floor(Date.now() / 1000) + 300 });
+  });
+  app.post("/auth/v1/factors/:id/verify", async (req, res) => {
+    const { sub, amr } = claimsOf(req);
+    const user = users.get(sub)!;
+    const factor = user.factors.find(({ id }) => id === req.params.id);
+    if (!factor || req.body.code !== testCode) {
+      res.status(422).json({ code: "mfa_verification_failed", message: "Invalid TOTP code entered" });
+      return;
+    }
+    factor.status = "verified";
+    res.json(await newSession(user, { aal: "aal2", signedInAt: amr[0]!.timestamp }));
+  });
+  app.delete("/auth/v1/factors/:id", (req, res) => {
+    const user = users.get(claimsOf(req).sub)!;
+    user.factors = user.factors.filter(({ id }) => id !== req.params.id);
+    res.json({ id: req.params.id });
+  });
 
   const pathOf = (req: express.Request) => decodeURIComponent(req.path.split("/").slice(2).join("/"));
   const storage = express.Router();

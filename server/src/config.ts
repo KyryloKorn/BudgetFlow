@@ -12,6 +12,7 @@ const schema = z.object({
   DEMO_MODE: z.stringbool().default(false),
   GEMINI_API_KEY: optional,
   GEMINI_MODEL: optional.transform((value) => value ?? "gemini-helium"),
+  GEMINI_PAID_PROJECT: z.stringbool().default(false),
   AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(50),
 });
 

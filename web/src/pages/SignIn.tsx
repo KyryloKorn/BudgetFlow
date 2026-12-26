@@ -13,7 +13,7 @@ const demoRoles: { role: Role; title: string; text: string; icon: IconName }[] =
 ];
 
 export function SignIn() {
-  const { signIn, signInAsDemo, demoMode } = useSession();
+  const { signIn, confirmCode, signInAsDemo, signOut, demoMode, notice, needsCode } = useSession();
   const [busy, setBusy] = useState<Role | "form" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,8 +24,8 @@ export function SignIn() {
       await action();
     } catch (problem) {
       setError(messageOf(problem));
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   return (
@@ -44,8 +44,30 @@ export function SignIn() {
       </div>
       <main className="flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-md space-y-6">
+          {notice && !error && (
+            <p role="status" className="rounded-md bg-warn-soft px-4 py-3 text-sm text-warn">{notice}</p>
+          )}
           {error && <ErrorNote message={error} />}
-          {demoMode && (
+          {needsCode && (
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const code = String(new FormData(event.currentTarget).get("code")).replace(/\s/g, "");
+                void run("form", () => confirmCode(code));
+              }}
+            >
+              <h2 className="text-xl font-semibold">Enter the code from your app</h2>
+              <Field label="6 digits" hint="Open the authenticator app on your phone">
+                {(field) => (
+                  <input {...field} name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" className="input tabular-nums" />
+                )}
+              </Field>
+              <Button type="submit" isBusy={busy === "form"} className="w-full">Continue</Button>
+              <Button look="quiet" onClick={() => void signOut()} className="w-full">Use another account</Button>
+            </form>
+          )}
+          {demoMode && !needsCode && (
             <section>
               <h2 className="text-xl font-semibold">Try the demo</h2>
               <p className="mt-1 text-sm text-muted">Pick a role, no account needed.</p>
@@ -72,7 +94,7 @@ export function SignIn() {
               </ul>
             </section>
           )}
-          <form
+          {!needsCode && <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
@@ -98,7 +120,7 @@ export function SignIn() {
             <Button type="submit" look={demoMode ? "secondary" : "primary"} isBusy={busy === "form"} disabled={busy !== null} className="w-full">
               {busy === "form" ? "Signing in…" : "Sign in"}
             </Button>
-          </form>
+          </form>}
         </div>
       </main>
     </div>

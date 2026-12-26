@@ -8,7 +8,7 @@ import type { Limits } from "../src/limits.ts";
 import { createDatabase } from "./database.ts";
 import { startFakeSupabase } from "./fake-supabase.ts";
 
-const noLimits: Limits = { perAddress: 100_000, demoLogin: 100_000, heavyWork: 100_000 };
+const noLimits: Limits = { perAddress: 100_000, demoLogin: 100_000, heavyWork: 100_000, accountChange: 100_000 };
 
 /**
  * Starts the whole server on a fresh database of its own, so test files can run

@@ -9,9 +9,11 @@ export interface Limits {
   demoLogin: number;
   /** Uploads, imports and reports by one person. */
   heavyWork: number;
+  /** Tries to change the own password. */
+  accountChange: number;
 }
 
-export const defaultLimits: Limits = { perAddress: 300, demoLogin: 10, heavyWork: 20 };
+export const defaultLimits: Limits = { perAddress: 300, demoLogin: 10, heavyWork: 20, accountChange: 5 };
 
 const perMinute = (limit: number, keyGenerator?: (req: Request, res: Response) => string) =>
   rateLimit({
@@ -29,4 +31,5 @@ export const createLimiters = (limits: Limits) => ({
   perAddress: perMinute(limits.perAddress),
   demoLogin: perMinute(limits.demoLogin),
   heavyWork: perMinute(limits.heavyWork, (_req, res) => actorOf(res).id),
+  accountChange: perMinute(limits.accountChange, (_req, res) => actorOf(res).id),
 });

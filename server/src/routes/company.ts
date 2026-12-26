@@ -4,6 +4,7 @@ import type { AppContext } from "../context.ts";
 import { canManageCompany, canViewActivityLog } from "../domain/permissions.ts";
 import type { Profile } from "../generated/prisma/client.ts";
 import { actorOf, HttpError, idParam, parse, requireAccess } from "../http.ts";
+import { passwordSchema, removeSecondStep, setPassword } from "../services/accounts.ts";
 import { logActivity } from "../services/activity.ts";
 
 const listItemSchema = z.object({
@@ -11,7 +12,6 @@ const listItemSchema = z.object({
 });
 const listItemUpdateSchema = listItemSchema.extend({ isActive: z.boolean() }).partial();
 
-const password = z.string().min(8, "Use at least 8 characters").max(72);
 const userFields = {
   fullName: z.string().trim().min(1, "Enter a name").max(120),
   role: z.enum(["admin", "manager", "finance"]),
@@ -22,10 +22,10 @@ const departmentMatchesRole = (user: { role: string; departmentId: string | null
 const departmentMessage = "Managers need a department, other roles must not have one";
 
 const userCreateSchema = z
-  .object({ ...userFields, email: z.email().max(200).toLowerCase(), password })
+  .object({ ...userFields, email: z.email().max(200).toLowerCase(), password: passwordSchema })
   .refine(departmentMatchesRole, departmentMessage);
 const userUpdateSchema = z
-  .object({ ...userFields, isActive: z.boolean(), password: password.optional() })
+  .object({ ...userFields, isActive: z.boolean(), password: passwordSchema.optional() })
   .refine(departmentMatchesRole, departmentMessage);
 
 const toUserDto = (user: Profile) => ({
@@ -35,9 +35,11 @@ const toUserDto = (user: Profile) => ({
   role: user.role,
   departmentId: user.departmentId,
   isActive: user.isActive,
+  hasSecondStep: user.hasSecondStep,
 });
 
-export function companyRoutes({ config, db, supabase }: AppContext): Router {
+export function companyRoutes(context: AppContext): Router {
+  const { config, db, supabase } = context;
   const router = Router();
 
   const refuseInDemo = () => {
@@ -127,7 +129,7 @@ export function companyRoutes({ config, db, supabase }: AppContext): Router {
     const id = data.user.id;
     try {
       const user = await db.$transaction(async (tx) => {
-        const created = await tx.profile.create({ data: { id, ...profile } });
+        const created = await tx.profile.create({ data: { id, ...profile, mustChangePassword: true } });
         await logActivity(tx, actor, "created", "user", id, {
           email: profile.email,
           role: profile.role,
@@ -150,21 +152,35 @@ export function companyRoutes({ config, db, supabase }: AppContext): Router {
     if (id === actor.id && (data.role !== "admin" || !data.isActive)) {
       throw new HttpError(400, "You cannot remove your own admin access");
     }
+    if (id === actor.id && newPassword) {
+      throw new HttpError(400, "Change your own password under My account");
+    }
     const user = await db.$transaction(async (tx) => {
       const updated = await tx.profile.update({ where: { id }, data });
       await logActivity(tx, actor, "updated", "user", id, {
         email: updated.email,
         role: data.role,
         isActive: data.isActive,
-        passwordChanged: newPassword !== undefined,
       });
       return updated;
     });
     if (newPassword) {
-      const { error } = await supabase.auth.admin.updateUserById(id, { password: newPassword });
-      if (error) throw new HttpError(400, `Saved, but the password was not changed: ${error.message}`);
+      await setPassword(context, id, newPassword, true);
+      await logActivity(db, actor, "password reset", "user", id, { email: user.email });
     }
     res.json(toUserDto(user));
+  });
+
+  router.delete("/users/:id/second-step", async (req, res) => {
+    const actor = actorOf(res);
+    requireAccess(canManageCompany(actor));
+    refuseInDemo();
+    const id = idParam(req);
+    if (id === actor.id) throw new HttpError(400, "Change your own account under My account");
+    const { email } = await db.profile.findUniqueOrThrow({ where: { id } });
+    await removeSecondStep(context, id);
+    await logActivity(db, actor, "second step removed", "user", id, { email });
+    res.status(204).end();
   });
 
   router.get("/activity", async (req, res) => {

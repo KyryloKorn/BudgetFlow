@@ -61,8 +61,9 @@ beforeEach(() => {
   answer = { httpStatus: 200, status: "completed", content: receipt };
 });
 
-const upload = (content = "%PDF-1.7") => {
+const upload = (content = "%PDF-1.7", hasConsent = true) => {
   const form = new FormData();
+  if (hasConsent) form.set("consent", "yes");
   form.set("file", new Blob([content]), "receipt.pdf");
   return form;
 };
@@ -162,4 +163,18 @@ test("without a key the demo returns a marked sample", async () => {
   assert.equal(body.isSample, true);
   assert.equal(body.amountCents, 4875);
   assert.equal(requests.length, 0);
+});
+
+test("the free AI service needs consent for every receipt, a paid project does not", async () => {
+  const refused = await app.manager.post("/receipt-scan", upload(undefined, false));
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /Confirm/);
+  assert.equal(requests.length, 0);
+
+  const paid = await startTestApp({ GEMINI_API_KEY: "test-key", GEMINI_PAID_PROJECT: "true" });
+  try {
+    assert.equal((await paid.manager.post("/receipt-scan", upload(undefined, false))).status, 200);
+  } finally {
+    await paid.close();
+  }
 });

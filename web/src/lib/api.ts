@@ -11,6 +11,12 @@ export class ApiError extends Error {
 }
 
 let supabase: SupabaseClient | null = null;
+let onSessionEnd: (message: string) => void = () => {};
+
+/** Called when the server no longer accepts the session. */
+export function setSessionEndHandler(handler: (message: string) => void) {
+  onSessionEnd = handler;
+}
 
 export function setAuthClient(client: SupabaseClient) {
   supabase = client;
@@ -38,6 +44,7 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
+    if (response.status === 401 && token) onSessionEnd(problem?.error ?? "Please sign in again.");
     throw new ApiError(response.status, problem?.error ?? "The server did not answer. Try again.");
   }
   return response;

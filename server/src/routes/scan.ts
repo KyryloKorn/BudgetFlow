@@ -4,7 +4,7 @@ import { canCreateExpense } from "../domain/permissions.ts";
 import { actorOf, fileOf, HttpError, notFound, requireAccess, uploadOne } from "../http.ts";
 import { logActivity } from "../services/activity.ts";
 import { toDate, toDateText } from "../services/amounts.ts";
-import { maxScanBytes, scanMode, scanReceipt } from "../services/receipt-scan.ts";
+import { maxScanBytes, needsConsent, scanMode, scanReceipt } from "../services/receipt-scan.ts";
 import { checkReceiptFile } from "../services/receipts.ts";
 
 export function scanRoutes({ config, db }: AppContext): Router {
@@ -19,6 +19,9 @@ export function scanRoutes({ config, db }: AppContext): Router {
     const actor = actorOf(res);
     requireAccess(actor.departmentId !== null && canCreateExpense(actor, actor.departmentId));
     if (scanMode(config) === "off") throw notFound("Receipt reading");
+    if (needsConsent(config) && req.body?.consent !== "yes") {
+      throw new HttpError(400, "Confirm that the receipt may be sent to Google's free AI service");
+    }
     const file = fileOf(req);
     const mimeType = checkReceiptFile(file.buffer);
 

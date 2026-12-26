@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useMe, useSession } from "../lib/session.tsx";
 import type { Role } from "../lib/types.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { IdleGuard } from "./IdleGuard.tsx";
 
 const links: { to: string; label: string; icon: IconName; roles?: Role[] }[] = [
   { to: "/", label: "Dashboard", icon: "dashboard" },
@@ -80,10 +81,10 @@ export function Layout() {
             </ul>
           </nav>
           <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/15 px-5 py-4 text-sm">
-            <div className="min-w-0">
-              <p className="truncate font-semibold">{me.fullName}</p>
-              <p className="truncate text-white/75">{me.departmentName ?? roleNames[me.role]}</p>
-            </div>
+            <NavLink to="/account" title="My account" className="-mx-2 min-w-0 rounded-md px-2 py-1 hover:bg-white/10">
+              <span className="block truncate font-semibold">{me.fullName}</span>
+              <span className="block truncate text-white/75">{me.departmentName ?? roleNames[me.role]}</span>
+            </NavLink>
             <button
               type="button"
               onClick={() => {
@@ -106,6 +107,7 @@ export function Layout() {
           </p>
         )}
         <Outlet />
+        <IdleGuard />
       </main>
     </div>
   );
