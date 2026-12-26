@@ -44,6 +44,9 @@ Zod, Prisma · Supabase (Postgres, Auth, Storage) · ExcelJS, PDFKit · Gemini A
 - The database itself refuses impossible states, such as an approved expense without
   an approver. `server/prisma/checks.sql` tests these rules.
 - If two people decide on the same expense at once, only the first decision counts.
+- The database connection is always encrypted and the server's certificate is checked.
+- Uploaded files are read in a separate thread with a memory and time limit, and
+  requests are limited per address and per person.
 - Values read from a receipt are treated as untrusted input and never saved without a person.
 
 ## Try it on your computer
@@ -84,7 +87,14 @@ Without Docker you need Node.js 24 and a Postgres server for tests. Set
    npm run seed
    ```
 
+   Demo mode lets every visitor become administrator, so give a public demo its own
+   Supabase project. The server refuses to start in demo mode when it finds accounts
+   that do not end in `@budgetflow.demo`.
+
 5. Run `npm start` and open http://localhost:4000.
+
+Behind a hosting provider's proxy set `TRUST_PROXY_HOPS` to the number of proxies,
+usually 1. Otherwise all visitors share one request limit.
 
 To check your Gemini key, run `npm run try-scan`. It reads a made-up
 receipt, or your own file: `npm run try-scan -- C:/path/receipt.jpg`.

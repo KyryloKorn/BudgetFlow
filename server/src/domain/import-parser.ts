@@ -1,5 +1,8 @@
 import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { parseCents } from "./money.ts";
 
 export interface RawRow {
@@ -14,6 +17,7 @@ export interface RawRow {
 export class ImportFileError extends Error {}
 
 export const MAX_IMPORT_ROWS = 500;
+const MAX_UNPACKED_BYTES = 20 * 1024 * 1024;
 
 export interface ImportContext {
   categories: { id: string; name: string }[];
@@ -80,11 +84,28 @@ function detectDelimiter(text: string): "," | ";" {
   return unquoted.split(";").length > unquoted.split(",").length ? ";" : ",";
 }
 
+/** Unpacks piece by piece and stops early, because sizes written in the file can lie. */
+async function checkUnpackedSize(data: Buffer) {
+  let total = 0;
+  for (const entry of Object.values((await JSZip.loadAsync(data)).files)) {
+    const counter = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        total += chunk.length;
+        const isTooLarge = total > MAX_UNPACKED_BYTES;
+        done(isTooLarge ? new ImportFileError("The file is too large when unpacked. Import fewer rows.") : null);
+      },
+    });
+    await pipeline(entry.nodeStream(), counter);
+  }
+}
+
 async function readXlsx(data: Buffer): Promise<SheetRow[]> {
   const workbook = new ExcelJS.Workbook();
   try {
+    await checkUnpackedSize(data);
     await workbook.xlsx.load(data as unknown as Parameters<typeof workbook.xlsx.load>[0]);
-  } catch {
+  } catch (error) {
+    if (error instanceof ImportFileError) throw error;
     throw new ImportFileError("The file could not be read. Make sure it is a valid XLSX file.");
   }
   const sheet = workbook.worksheets[0];

@@ -4,14 +4,17 @@ import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { createContext } from "../src/context.ts";
 import type { Role } from "../src/domain/types.ts";
+import type { Limits } from "../src/limits.ts";
 import { createDatabase } from "./database.ts";
 import { startFakeSupabase } from "./fake-supabase.ts";
+
+const noLimits: Limits = { perAddress: 100_000, demoLogin: 100_000, heavyWork: 100_000 };
 
 /**
  * Starts the whole server on a fresh database of its own, so test files can run
  * at the same time. The database is dropped again by close().
  */
-export async function startTestApp(env: Record<string, string> = {}) {
+export async function startTestApp(env: Record<string, string> = {}, limits: Partial<Limits> = {}) {
   const database = await createDatabase(`budgetflow_test_${randomBytes(6).toString("hex")}`);
   const supabase = await startFakeSupabase();
   const context = createContext(
@@ -24,7 +27,7 @@ export async function startTestApp(env: Record<string, string> = {}) {
     }),
   );
   const { db } = context;
-  const server = createApp(context).listen(0);
+  const server = createApp(context, { ...noLimits, ...limits }).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const url = `http://localhost:${(server.address() as AddressInfo).port}/api`;
 

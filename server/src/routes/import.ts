@@ -5,13 +5,13 @@ import {
   checkImportRows,
   ImportFileError,
   MAX_IMPORT_ROWS,
-  readImportFile,
 } from "../domain/import-parser.ts";
 import { canCreateExpense } from "../domain/permissions.ts";
 import type { Actor } from "../domain/types.ts";
 import { actorOf, fileOf, forbidden, HttpError, parse, uploadOne } from "../http.ts";
 import { logActivity } from "../services/activity.ts";
 import { toCents, toDate, toDateText, toDecimal } from "../services/amounts.ts";
+import { readUploadedFile, type FileKind } from "../services/import-file.ts";
 import { expenseSchema, latestDate, visibleExpenses } from "../services/expenses.ts";
 
 const maxImportBytes = 2 * 1024 * 1024;
@@ -26,10 +26,10 @@ function departmentOf(actor: Actor): string {
   return actor.departmentId;
 }
 
-function fileKind(name: string): "csv" | "xlsx" {
+function fileKind(name: string): FileKind {
   const extension = /\.(csv|xlsx)$/i.exec(name)?.[1]?.toLowerCase();
   if (!extension) throw new HttpError(400, "Choose a .csv or .xlsx file");
-  return extension as "csv" | "xlsx";
+  return extension as FileKind;
 }
 
 export function importRoutes({ db }: AppContext): Router {
@@ -41,7 +41,7 @@ export function importRoutes({ db }: AppContext): Router {
     const file = fileOf(req);
     const kind = fileKind(file.originalname);
     try {
-      const rows = await readImportFile(file.buffer, kind);
+      const rows = await readUploadedFile(file.buffer, kind);
       const [categories, existing] = await Promise.all([
         db.category.findMany({ where: { isActive: true } }),
         db.expense.findMany({

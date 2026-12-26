@@ -8,6 +8,8 @@ interface FakeUser {
   password: string;
 }
 
+type SignInMethod = "password" | "otp";
+
 const base64url = (data: string | ArrayBuffer) =>
   Buffer.from(data as ArrayBuffer).toString("base64url");
 
@@ -20,7 +22,7 @@ export async function startFakeSupabase(port = 0) {
   const users = new Map<string, FakeUser>();
   const files = new Map<string, { type: string; data: Buffer }>();
   const oneTimeTokens = new Map<string, string>();
-  const refreshTokens = new Map<string, string>();
+  const refreshTokens = new Map<string, { userId: string; method: SignInMethod }>();
   const kid = randomUUID();
   const keys = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
@@ -28,11 +30,21 @@ export async function startFakeSupabase(port = 0) {
   ]);
   const publicKey = await webcrypto.subtle.exportKey("jwk", keys.publicKey);
 
-  async function issueToken(userId: string, lifetimeSeconds = 3600): Promise<string> {
+  async function issueToken(
+    userId: string,
+    lifetimeSeconds = 3600,
+    method: SignInMethod = "password",
+  ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     const content = [
       { alg: "ES256", kid, typ: "JWT" },
-      { sub: userId, role: "authenticated", iat: now, exp: now + lifetimeSeconds },
+      {
+        sub: userId,
+        role: "authenticated",
+        iat: now,
+        exp: now + lifetimeSeconds,
+        amr: [{ method, timestamp: now }],
+      },
     ]
       .map((part) => base64url(JSON.stringify(part)))
       .join(".");
@@ -54,11 +66,11 @@ export async function startFakeSupabase(port = 0) {
     created_at: new Date().toISOString(),
   });
 
-  async function newSession(user: FakeUser) {
+  async function newSession(user: FakeUser, method: SignInMethod) {
     const refreshToken = randomUUID();
-    refreshTokens.set(refreshToken, user.id);
+    refreshTokens.set(refreshToken, { userId: user.id, method });
     return {
-      access_token: await issueToken(user.id),
+      access_token: await issueToken(user.id, 3600, method),
       token_type: "bearer",
       expires_in: 3600,
       refresh_token: refreshToken,
@@ -91,17 +103,18 @@ export async function startFakeSupabase(port = 0) {
     res.json({ keys: [{ ...publicKey, kid, alg: "ES256", use: "sig" }] });
   });
   app.post("/auth/v1/token", async (req, res) => {
+    const previous = refreshTokens.get(req.body.refresh_token);
     const user =
       req.query["grant_type"] === "password"
         ? byEmail(req.body.email)
-        : users.get(refreshTokens.get(req.body.refresh_token) ?? "");
+        : users.get(previous?.userId ?? "");
     const wrongPassword =
       req.query["grant_type"] === "password" && user?.password !== req.body.password;
     if (!user || wrongPassword) {
       res.status(400).json({ code: "invalid_credentials", message: "Invalid login credentials" });
       return;
     }
-    res.json(await newSession(user));
+    res.json(await newSession(user, previous?.method ?? "password"));
   });
   app.post("/auth/v1/verify", async (req, res) => {
     const user = users.get(oneTimeTokens.get(req.body.token_hash) ?? "");
@@ -110,7 +123,7 @@ export async function startFakeSupabase(port = 0) {
       res.status(403).json({ code: "otp_expired", message: "Token has expired or is invalid" });
       return;
     }
-    res.json(await newSession(user));
+    res.json(await newSession(user, "otp"));
   });
   app.post("/auth/v1/logout", (_req, res) => {
     res.status(204).end();

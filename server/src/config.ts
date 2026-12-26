@@ -4,6 +4,7 @@ const optional = z.string().trim().transform((value) => value || undefined).opti
 
 const schema = z.object({
   PORT: z.coerce.number().int().default(4000),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   DATABASE_URL: z.string().min(1),
   SUPABASE_URL: z.url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
