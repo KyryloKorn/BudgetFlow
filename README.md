@@ -45,7 +45,7 @@ Zod, Prisma · Supabase (Postgres, Auth, Storage) · ExcelJS, PDFKit · Gemini A
   an approver. `server/prisma/checks.sql` tests these rules.
 - If two people decide on the same expense at once, only the first decision counts.
 - The database connection is always encrypted and the server's certificate is checked.
-- Uploaded files are read in a separate thread with a memory and time limit, and
+- Uploaded files are read in a separate process with a memory and time limit, and
   requests are limited per address and per person.
 - People choose their own password at the first sign-in and can add a code from an app as a
   second step. A session ends after 12 hours, after 30 minutes without activity, and when
